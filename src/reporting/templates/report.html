@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel AI Report: {{ r.target }}</title>
+<style>
+  :root { --bg:#f7f7f9; --card:#fff; --text:#1d1d22; --muted:#666; --border:#e3e3e8;
+          --critical:#8b0000; --high:#d9480f; --medium:#e8a400; --low:#1c7ed6; --info:#868e96; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#15161a; --card:#1e1f24; --text:#ececf1; --muted:#9a9aa3; --border:#2e2f36; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 16px; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 980px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  .muted { color: var(--muted); }
+  .stats { display:flex; flex-wrap:wrap; gap:10px; margin:20px 0; }
+  .stat { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:10px 16px; min-width:100px; }
+  .stat b { display:block; font-size:22px; }
+  .finding { background:var(--card); border:1px solid var(--border); border-left:5px solid var(--info);
+             border-radius:8px; padding:14px 18px; margin:12px 0; }
+  {% for s in severities %}.sev-{{ s.value }} { border-left-color: var(--{{ s.value }}); }
+  .badge-{{ s.value }} { background: var(--{{ s.value }}); }{% endfor %}
+  .badge { color:#fff; border-radius:4px; padding:1px 8px; font-size:12px; text-transform:uppercase; font-weight:600; }
+  .fp { opacity:.6; }
+  h3 { margin: 6px 0; font-size: 17px; }
+  code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  pre { background: var(--bg); border:1px solid var(--border); padding:10px; border-radius:6px;
+        overflow-x:auto; white-space:pre-wrap; word-break:break-word; }
+  .loc { word-break: break-all; }
+  details summary { cursor:pointer; color: var(--muted); }
+  .errors { background:var(--card); border:1px solid var(--high); border-radius:8px; padding:10px 16px; }
+</style>
+</head>
+<body><main>
+  <h1>Sentinel AI security report</h1>
+  <div class="muted">
+    Target <b>{{ r.target }}</b> · started {{ r.started_at.strftime('%Y-%m-%d %H:%M UTC') }}
+    {% if r.finished_at %}· finished {{ r.finished_at.strftime('%H:%M UTC') }}{% endif %}
+    · engines: {{ r.engines_run | join(', ') or 'none' }} · AI analysis: {{ 'on' if r.ai_used else 'off' }}
+  </div>
+
+  <div class="stats">
+    {% for s in severities %}<div class="stat"><span class="badge badge-{{ s.value }}">{{ s.value }}</span><b>{{ r.stats[s.value] }}</b></div>{% endfor %}
+    <div class="stat"><span class="muted">false positives</span><b>{{ r.stats.false_positives }}</b></div>
+  </div>
+
+  {% if r.engine_errors %}
+  <div class="errors"><b>Engine problems</b><ul>
+    {% for k, v in r.engine_errors.items() %}<li><code>{{ k }}</code>: {{ v }}</li>{% endfor %}
+  </ul></div>
+  {% endif %}
+
+  <h2>Findings</h2>
+  {% for f in r.findings %}
+  {% set sev = f.effective_severity.value %}
+  <section class="finding sev-{{ sev }} {{ 'fp' if f.false_positive }}">
+    <span class="badge badge-{{ sev }}">{{ sev }}</span>
+    {% if f.ai and f.ai.adjusted_severity != f.severity %}<span class="muted"> (scanner said {{ f.severity.value }})</span>{% endif %}
+    {% if f.false_positive %}<span class="muted"> · likely false positive</span>{% endif %}
+    <h3>{{ f.title }}</h3>
+    <div class="muted loc">{{ f.engine }} · <code>{{ f.rule_id }}</code> · {{ f.location }}{% if f.line %}:{{ f.line }}{% endif %}{% if f.parameter %} · param <code>{{ f.parameter }}</code>{% endif %}{% if f.cwe %} · {{ f.cwe | join(', ') }}{% endif %}</div>
+
+    {% if f.false_positive %}<p><i>{{ f.false_positive_reason }}</i></p>{% endif %}
+    {% if f.ai %}
+      <p><b>{{ f.ai.summary }}</b></p>
+      <p>{{ f.ai.risk_explanation }}</p>
+      <p class="muted">Severity: {{ f.ai.severity_reason }}</p>
+    {% elif f.description %}
+      <p>{{ f.description }}</p>
+    {% endif %}
+
+    {% if f.evidence %}<details><summary>Evidence</summary><pre>{{ f.evidence }}</pre></details>{% endif %}
+    {% if f.fix %}
+    <details open><summary>Suggested fix (review before applying)</summary>
+      <p>{{ f.fix.explanation }}</p><pre>{{ f.fix.patch }}</pre>
+    </details>
+    {% endif %}
+    {% if f.references %}<details><summary>References</summary><ul>
+      {% for ref in f.references[:5] %}<li class="loc">{{ ref }}</li>{% endfor %}</ul></details>{% endif %}
+  </section>
+  {% else %}
+  <p>No findings.</p>
+  {% endfor %}
+</main></body>
+</html>

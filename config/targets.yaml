@@ -1,0 +1,47 @@
+# Sentinel AI only scans targets listed here with `authorized: true`.
+# Only add systems you own or have WRITTEN permission to test.
+#
+# Fields:
+#   name               unique id used by the API / CLI
+#   url                base URL of the running app (DAST). Optional if only SAST.
+#   source_path        local path to source code (SAST). Optional.
+#   authorized         must be true or every scan is refused
+#   owner              who granted permission (for the audit trail)
+#   scope              hostnames the crawler/engines may touch (anything else is skipped)
+#   allow_active_scan  false = passive checks only (no attack payloads sent)
+#   verify_token       optional: if set, https://<host>/.well-known/sentinel-ai.txt
+#                      must contain this exact token (proves you control the site)
+
+targets:
+  # Intentionally vulnerable demo app started by docker-compose (safe to attack).
+  - name: juice-shop
+    url: http://localhost:3000
+    authorized: true
+    owner: "local lab"
+    scope: ["localhost", "juice-shop"]
+    allow_active_scan: true
+
+  # Same app, as seen from inside the docker-compose network.
+  - name: juice-shop-docker
+    url: http://juice-shop:3000
+    authorized: true
+    owner: "local lab"
+    scope: ["juice-shop"]
+    allow_active_scan: true
+
+  # This repository's own source code (used by CI).
+  - name: self
+    source_path: .
+    authorized: true
+    owner: "repo owner"
+    scope: []
+    allow_active_scan: false
+
+  # Example of a real site: disabled until permission is confirmed.
+  - name: example-prod
+    url: https://example.com
+    authorized: false
+    owner: ""
+    scope: ["example.com"]
+    allow_active_scan: false
+    verify_token: "replace-with-random-token"

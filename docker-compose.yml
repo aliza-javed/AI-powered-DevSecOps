@@ -1,0 +1,32 @@
+services:
+  api:
+    build: .
+    env_file: .env
+    environment:
+      SENTINEL_ZAP_URL: http://zap:8080
+    ports: ["8000:8000"]
+    volumes:
+      - ./config:/app/config:ro
+      - ./reports:/app/reports
+    depends_on: [zap]
+
+  dashboard:
+    build: .
+    command: streamlit run dashboard/app.py --server.port 8501 --server.address 0.0.0.0
+    environment:
+      SENTINEL_API_URL: http://api:8000
+    ports: ["8501:8501"]
+    depends_on: [api]
+
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    command: >
+      zap.sh -daemon -host 0.0.0.0 -port 8080
+      -config api.key=${SENTINEL_ZAP_API_KEY}
+      -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true
+    ports: ["127.0.0.1:8080:8080"]
+
+  # Deliberately vulnerable practice app: the only thing the demo attacks.
+  juice-shop:
+    image: bkimminich/juice-shop
+    ports: ["127.0.0.1:3000:3000"]

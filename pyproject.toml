@@ -1,0 +1,22 @@
+[project]
+name = "sentinel-ai"
+version = "0.1.0"
+description = "AI-assisted DevSecOps scanner: ZAP + Nuclei + Semgrep, triaged and explained by Claude."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101", "S603", "S607", "UP042", "B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
