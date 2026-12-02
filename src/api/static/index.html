@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel AI</title>
+<style>
+:root {
+  --bg:#f5f6f8; --panel:#ffffff; --panel-2:#f0f2f5; --text:#16181d; --muted:#626a78; --border:#e2e5ea;
+  --accent:#4f46e5; --accent-text:#ffffff; --ok:#16a34a; --warn:#d97706;
+  --critical:#b91c1c; --high:#ea580c; --medium:#ca8a04; --low:#2563eb; --info:#6b7280;
+  --shadow:0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0e1014; --panel:#171a21; --panel-2:#1e222b; --text:#e8eaef; --muted:#9aa3b2; --border:#2a2f3a;
+          --accent:#818cf8; --accent-text:#0e1014; --shadow:none;
+          --critical:#f87171; --high:#fb923c; --medium:#facc15; --low:#60a5fa; --info:#9ca3af; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+button, input, select { font:inherit; color:inherit; }
+code, pre { font-family:ui-monospace,"Cascadia Code",Consolas,monospace; font-size:12.5px; }
+
+header { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:14px 20px; border-bottom:1px solid var(--border); background:var(--panel); }
+header h1 { font-size:18px; margin:0; display:flex; align-items:center; gap:8px; }
+.chips { display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; }
+.chip { font-size:12px; padding:2px 9px; border-radius:999px; border:1px solid var(--border); background:var(--panel-2); color:var(--muted); }
+.chip.on::before { content:"● "; color:var(--ok); }
+.chip.off::before { content:"● "; color:var(--warn); }
+
+.layout { display:grid; grid-template-columns:300px 1fr; gap:16px; padding:16px; max-width:1400px; margin:0 auto; }
+@media (max-width:860px) { .layout { grid-template-columns:1fr; padding:12px; } }
+.panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px; box-shadow:var(--shadow); }
+aside .panel + .panel { margin-top:16px; }
+h2 { font-size:14px; margin:0 0 12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+label.field { display:block; margin-bottom:12px; }
+label.field > span { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+select, input[type=search] { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--panel-2); }
+.check { display:flex; align-items:center; gap:8px; padding:3px 0; }
+.check small { color:var(--muted); margin-left:auto; }
+.btn { border:0; border-radius:8px; padding:9px 14px; cursor:pointer; background:var(--accent); color:var(--accent-text); font-weight:600; width:100%; }
+.btn:disabled { opacity:.5; cursor:not-allowed; }
+.btn.ghost { background:var(--panel-2); color:var(--text); border:1px solid var(--border); width:auto; font-weight:500; text-decoration:none; display:inline-block; }
+.note { font-size:12px; color:var(--muted); margin-top:10px; }
+.error { color:var(--critical); font-size:13px; margin-top:8px; }
+
+.jobs { list-style:none; margin:0; padding:0; }
+.jobs li { padding:8px 10px; border-radius:8px; cursor:pointer; display:flex; justify-content:space-between; gap:8px; }
+.jobs li:hover { background:var(--panel-2); }
+.jobs li.active { background:var(--panel-2); outline:1px solid var(--border); }
+.jobs .t { font-weight:600; }
+.jobs .s { font-size:12px; color:var(--muted); }
+
+.empty { text-align:center; padding:60px 20px; color:var(--muted); }
+.empty b { display:block; font-size:16px; color:var(--text); margin-bottom:6px; }
+.scan-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:14px; }
+.scan-head h2 { margin:0; font-size:18px; color:var(--text); text-transform:none; letter-spacing:0; }
+.scan-head .actions { margin-left:auto; display:flex; gap:8px; }
+.progress { height:8px; border-radius:99px; background:var(--panel-2); overflow:hidden; margin:6px 0 4px; }
+.progress > div { height:100%; background:var(--accent); transition:width .4s; }
+
+.stats { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:10px; margin-bottom:14px; }
+@media (max-width:700px) { .stats { grid-template-columns:repeat(3, minmax(0,1fr)); } }
+.stat { background:var(--panel-2); border-radius:8px; padding:10px 12px; border-top:3px solid var(--info); cursor:pointer; }
+.stat.sel { outline:2px solid var(--accent); }
+.stat b { display:block; font-size:22px; line-height:1.2; }
+.stat span { font-size:12px; color:var(--muted); text-transform:capitalize; }
+.warnbox { background:var(--panel-2); border-left:3px solid var(--warn); padding:8px 12px; border-radius:6px; margin-bottom:12px; font-size:13px; }
+
+.toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+.toolbar input[type=search] { flex:1; min-width:180px; }
+.finding { border:1px solid var(--border); border-left:4px solid var(--info); border-radius:8px; margin-bottom:8px; background:var(--panel); }
+.finding.fp { opacity:.6; }
+.finding > summary { list-style:none; cursor:pointer; padding:10px 14px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+.finding > summary::-webkit-details-marker { display:none; }
+.finding .title { font-weight:600; }
+.finding .loc { color:var(--muted); font-size:12px; word-break:break-all; flex-basis:100%; }
+.finding .count { font-size:12px; color:var(--muted); }
+.body { padding:0 14px 14px; }
+.body h4 { margin:12px 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+.body p { margin:4px 0; }
+pre { background:var(--panel-2); border:1px solid var(--border); border-radius:6px; padding:10px; white-space:pre-wrap; word-break:break-word; margin:4px 0; max-height:320px; overflow:auto; }
+.badge { font-size:11px; font-weight:700; text-transform:uppercase; padding:1px 8px; border-radius:4px; color:#fff; background:var(--info); }
+.sev-critical { border-left-color:var(--critical); border-top-color:var(--critical); } .b-critical { background:var(--critical); }
+.sev-high { border-left-color:var(--high); border-top-color:var(--high); } .b-high { background:var(--high); }
+.sev-medium { border-left-color:var(--medium); border-top-color:var(--medium); } .b-medium { background:var(--medium); color:#1a1a1a; }
+.sev-low { border-left-color:var(--low); border-top-color:var(--low); } .b-low { background:var(--low); }
+.sev-info { border-left-color:var(--info); border-top-color:var(--info); } .b-info { background:var(--info); }
+.tag { font-size:11px; padding:1px 7px; border-radius:4px; background:var(--panel-2); color:var(--muted); border:1px solid var(--border); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Sentinel AI</h1>
+  <div class="chips" id="chips"></div>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="panel">
+      <h2>Add website</h2>
+      <label class="field"><span>Website address</span><input type="search" id="newUrl" placeholder="https://yoursite.com" autocomplete="off"></label>
+      <label class="field"><span>Your name (for the permission record)</span><input type="search" id="newOwner" placeholder="Name" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="newConfirm"> I own this site or have written permission to test it</label>
+      <label class="check" style="margin-bottom:12px"><input type="checkbox" id="newActive"> Allow attack tests (test/staging sites only)</label>
+      <button class="btn" id="addSite">Add website</button>
+      <div class="error" id="addErr"></div>
+      <p class="note">Without attack tests, scans are passive: pages, headers, known CVEs and exposed files are checked, but nothing is submitted or changed on your site.</p>
+    </div>
+    <div class="panel">
+      <h2>New scan</h2>
+      <label class="field"><span>Target (from targets.yaml)</span><select id="target"></select></label>
+      <div class="field"><span class="note" style="margin:0 0 4px;display:block">Engines</span><div id="engines"></div></div>
+      <label class="check" style="margin:8px 0 14px"><input type="checkbox" id="useAi" checked> AI analysis <small id="aiNote"></small></label>
+      <button class="btn" id="start">Start scan</button>
+      <div class="error" id="startErr"></div>
+      <p class="note">Only targets marked <code>authorized: true</code> can be scanned. Scan only systems you own or have written permission to test.</p>
+    </div>
+    <div class="panel">
+      <h2>Scans</h2>
+      <ul class="jobs" id="jobs"></ul>
+    </div>
+  </aside>
+
+  <main class="panel" id="main">
+    <div class="empty"><b>No scan selected</b>Pick a target and start a scan, or choose a previous scan.</div>
+  </main>
+</div>
+
+<script>
+const SEV = ["critical", "high", "medium", "low", "info"];
+const state = { jobId: null, report: null, filterSev: null, showFp: false, query: "", timer: null };
+
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs = {}, ...kids) {           // all text goes through textContent: scanned data is untrusted
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null) n.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return n;
+}
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || `HTTP ${r.status}`);
+  return body;
+}
+const sevOf = (f) => (f.ai && f.ai.adjusted_severity) || f.severity;
+const ago = (iso) => { const s = (Date.now() - new Date(iso)) / 1000;
+  return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s/60)} min ago` : s < 86400 ? `${Math.floor(s/3600)} h ago` : new Date(iso).toLocaleDateString(); };
+
+async function loadSetup() {
+  const [targets, health] = await Promise.all([api("/targets"), api("/health")]);
+  const sel = $("target"); sel.replaceChildren();
+  for (const t of targets) {
+    const mode = t.url ? (t.allow_active_scan ? " · attack tests" : " · passive") : " · code";
+    const label = `${t.name} — ${t.url || t.source_path}` + (t.authorized ? mode : " (not authorized)");
+    sel.append(el("option", { value: t.name, ...(t.authorized ? {} : { disabled: "" }) }, label));
+  }
+  const firstOk = targets.find((t) => t.authorized); if (firstOk) sel.value = firstOk.name;
+
+  const box = $("engines"); box.replaceChildren();
+  const chips = $("chips"); chips.replaceChildren();
+  for (const [name, ok] of Object.entries(health.engines)) {
+    box.append(el("label", { class: "check" }, el("input", { type: "checkbox", value: name, ...(ok ? { checked: "" } : {}) }), name,
+      el("small", { text: ok ? "ready" : "not available" })));
+    chips.append(el("span", { class: `chip ${ok ? "on" : "off"}`, text: name }));
+  }
+  const ai = health.ai || {};
+  chips.append(el("span", { class: `chip ${ai.configured ? "on" : "off"}`, text: `AI: ${ai.configured ? ai.provider : "off"}` }));
+  $("aiNote").textContent = ai.configured ? ai.provider : "no API key";
+  if (!ai.configured) $("useAi").checked = false;
+}
+
+async function loadJobs() {
+  const jobs = await api("/status");
+  const ul = $("jobs"); ul.replaceChildren();
+  if (!jobs.length) ul.append(el("li", { class: "s", text: "No scans yet" }));
+  for (const j of jobs) {
+    const st = j.status === "running" ? `${j.progress}%` : j.status;
+    const total = j.stats ? `${j.stats.total - j.stats.false_positives} findings` : "";
+    ul.append(el("li", { class: j.id === state.jobId ? "active" : "", onclick: () => select(j.id) },
+      el("div", {}, el("div", { class: "t", text: j.target }), el("div", { class: "s", text: ago(j.created_at) })),
+      el("div", { class: "s", style: "text-align:right" }, el("div", { text: st }), el("div", { text: total }))));
+  }
+  return jobs;
+}
+
+async function startScan() {
+  $("startErr").textContent = ""; $("start").disabled = true;
+  try {
+    const engines = [...document.querySelectorAll("#engines input:checked")].map((i) => i.value);
+    const job = await api("/scan", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ target: $("target").value, engines, use_ai: $("useAi").checked }) });
+    await select(job.id);
+  } catch (e) { $("startErr").textContent = e.message; }
+  finally { $("start").disabled = false; }
+}
+
+async function select(id) {
+  state.jobId = id; state.report = null; state.filterSev = null; clearTimeout(state.timer);
+  await refresh();
+}
+
+async function refresh() {
+  if (!state.jobId) return;
+  const job = await api(`/status/${state.jobId}`);
+  loadJobs();
+  if (job.status === "queued" || job.status === "running") {
+    renderRunning(job);
+    state.timer = setTimeout(refresh, 2000);
+    return;
+  }
+  if (job.status === "failed") { renderFailed(job); return; }
+  if (!state.report) state.report = await api(`/report/${state.jobId}`);
+  renderReport(job);
+}
+
+function head(job, actions = []) {
+  return el("div", { class: "scan-head" },
+    el("h2", { text: `Scan: ${job.target}` }),
+    el("span", { class: "tag", text: job.engines.join(" · ") }),
+    el("span", { class: "tag", text: job.use_ai ? "AI on" : "AI off" }),
+    el("div", { class: "actions" }, actions));
+}
+
+function renderRunning(job) {
+  $("main").replaceChildren(head(job),
+    el("p", { text: job.message }),
+    el("div", { class: "progress" }, el("div", { style: `width:${job.progress}%` })),
+    el("p", { class: "note", text: "Web scans with ZAP usually take 15–30 minutes. You can leave this page; the scan keeps running." }));
+}
+
+function renderFailed(job) {
+  $("main").replaceChildren(head(job), el("div", { class: "warnbox", text: `Scan failed: ${job.error}` }));
+}
+
+function renderReport(job) {
+  const r = state.report;
+  const actions = [
+    el("a", { class: "btn ghost", href: `/report/${job.id}?format=html`, target: "_blank", text: "Full HTML report" }),
+    el("a", { class: "btn ghost", href: `/report/${job.id}?format=json`, download: `sentinel-${job.id}.json`, text: "JSON" }),
+  ];
+  const stats = el("div", { class: "stats" },
+    SEV.map((s) => el("div", { class: `stat sev-${s} ${state.filterSev === s ? "sel" : ""}`,
+      onclick: () => { state.filterSev = state.filterSev === s ? null : s; renderReport(job); } },
+      el("b", { text: r.stats[s] }), el("span", { text: s }))),
+    el("div", { class: `stat ${state.showFp ? "sel" : ""}`, onclick: () => { state.showFp = !state.showFp; renderReport(job); } },
+      el("b", { text: r.stats.false_positives }), el("span", { text: "false positives" })));
+
+  const warnings = (r.engines_run || []).length ? [] : [el("div", { class: "warnbox" },
+    el("b", { text: "No scanner ran, so 0 findings does not mean the site is safe. " }),
+    "The selected engines are not installed or not reachable (they run inside Docker).")];
+  warnings.push(...Object.entries(r.engine_errors || {}).map(([k, v]) =>
+    el("div", { class: "warnbox" }, el("b", { text: `${k}: ` }), v.split("\n")[0].slice(0, 300))));
+
+  const search = el("input", { type: "search", placeholder: "Search findings…", value: state.query,
+    oninput: (e) => { state.query = e.target.value; drawList(); } });
+  const list = el("div");
+  function drawList() {
+    const q = state.query.toLowerCase();
+    const shown = r.findings.filter((f) => (state.showFp ? true : !f.false_positive)
+      && (!state.filterSev || sevOf(f) === state.filterSev)
+      && (!q || `${f.title} ${f.location} ${f.rule_id}`.toLowerCase().includes(q)));
+    // Group identical issues (same engine + rule + severity) so 90 copies of one header issue show as one card.
+    const groups = new Map();
+    for (const f of shown) {
+      const key = f.line != null ? f.id : `${f.engine}|${f.rule_id}|${sevOf(f)}|${f.false_positive}`;
+      if (!groups.has(key)) groups.set(key, []); groups.get(key).push(f);
+    }
+    list.replaceChildren(...(groups.size ? [...groups.values()].map(card)
+      : [el("div", { class: "empty" }, el("b", { text: "No findings match" }), "Try another filter.")]));
+  }
+  drawList();
+
+  $("main").replaceChildren(head(job, actions), stats, ...warnings,
+    el("div", { class: "toolbar" }, search,
+      el("span", { class: "note", style: "margin:0", text: state.filterSev ? `Filtered: ${state.filterSev} (click again to clear)` : "" })),
+    list);
+}
+
+function card(members) {
+  const f = members[0], sev = sevOf(f);
+  const changed = f.ai && f.ai.adjusted_severity !== f.severity;
+  const locs = members.map((m) => m.location + (m.line ? `:${m.line}` : "") + (m.parameter ? `  [param: ${m.parameter}]` : ""));
+  const body = el("div", { class: "body" });
+  if (f.false_positive) body.append(el("h4", { text: "Why it's likely a false positive" }), el("p", { text: f.false_positive_reason }));
+  if (f.ai) {
+    body.append(el("h4", { text: "What's wrong" }), el("p", { text: f.ai.summary }),
+      el("h4", { text: "Risk" }), el("p", { text: f.ai.risk_explanation }),
+      el("h4", { text: "Severity" }), el("p", { text: (changed ? `Changed from ${f.severity} to ${sev}. ` : "") + f.ai.severity_reason }));
+  } else if (f.description) body.append(el("h4", { text: "Description" }), el("p", { text: f.description }));
+  if (f.fix) body.append(el("h4", { text: "Suggested fix (review before applying)" }), el("p", { text: f.fix.explanation }), el("pre", { text: f.fix.patch }));
+  if (f.evidence) body.append(el("h4", { text: "Evidence" }), el("pre", { text: f.evidence }));
+  body.append(el("h4", { text: locs.length > 1 ? `Affected locations (${locs.length})` : "Location" }), el("pre", { text: locs.slice(0, 100).join("\n") }));
+  const meta = [f.engine, f.rule_id, ...(f.cwe || [])].join(" · ");
+  return el("details", { class: `finding sev-${sev} ${f.false_positive ? "fp" : ""}` },
+    el("summary", {},
+      el("span", { class: `badge b-${sev}`, text: sev }),
+      el("span", { class: "title", text: f.title }),
+      members.length > 1 ? el("span", { class: "count", text: `× ${members.length}` }) : null,
+      changed ? el("span", { class: "tag", text: `AI: ${f.severity} → ${sev}` }) : null,
+      f.fix ? el("span", { class: "tag", text: "fix suggested" }) : null,
+      el("span", { class: "loc", text: `${meta} — ${locs[0]}` })),
+    body);
+}
+
+async function addSite() {
+  $("addErr").textContent = "";
+  if (!$("newConfirm").checked) { $("addErr").textContent = "Please confirm you own this site or have permission."; return; }
+  if ($("newActive").checked && !confirm("Attack tests send real attack payloads and can create junk data or break things. Only use this on a test/staging copy. Continue?")) return;
+  $("addSite").disabled = true;
+  try {
+    const t = await api("/targets", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: $("newUrl").value.trim(), owner: $("newOwner").value.trim(),
+        owner_confirmed: true, allow_active_scan: $("newActive").checked }) });
+    await loadSetup();
+    $("target").value = t.name;
+    $("newUrl").value = ""; $("newConfirm").checked = false; $("newActive").checked = false;
+  } catch (e) { $("addErr").textContent = e.message; }
+  finally { $("addSite").disabled = false; }
+}
+
+$("start").addEventListener("click", startScan);
+$("addSite").addEventListener("click", addSite);
+(async () => {
+  try {
+    await loadSetup();
+    const jobs = await loadJobs();
+    if (jobs.length) select(jobs[0].id);
+  } catch (e) {
+    $("main").replaceChildren(el("div", { class: "empty" }, el("b", { text: "Cannot reach the Sentinel API" }), e.message));
+  }
+})();
+</script>
+</body>
+</html>

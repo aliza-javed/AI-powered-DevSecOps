@@ -1,6 +1,8 @@
 """Refuse any scan that is not explicitly authorized in config/targets.yaml."""
 from __future__ import annotations
 
+import re
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -44,10 +46,42 @@ class Target(BaseModel):
 
 
 def load_targets(path: Path | None = None) -> dict[str, Target]:
-    path = path or get_settings().targets_file
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    targets = [Target(**t) for t in data.get("targets", [])]
-    return {t.name: t for t in targets}
+    """Targets from targets.yaml plus user-added ones in targets.local.yaml (git-ignored)."""
+    files = [Path(path)] if path else [get_settings().targets_file, get_settings().targets_local_file]
+    targets: dict[str, Target] = {}
+    for f in files:
+        if f.exists():
+            data = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+            for t in data.get("targets", []):
+                target = Target(**t)
+                targets[target.name] = target
+    return targets
+
+
+def add_target(url: str, owner: str, owner_confirmed: bool, allow_active_scan: bool = False) -> Target:
+    """Register a website the user says they own. Saved to targets.local.yaml (never committed)."""
+    if not owner_confirmed:
+        raise PermissionDenied("You must confirm you own this site or have written permission to test it")
+    parsed = urlparse(url if "://" in url else f"https://{url}")
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError(f"Not a valid website URL: {url}")
+    host = parsed.hostname.lower()
+    base = host.removeprefix("www.")
+    target = Target(
+        name=re.sub(r"[^a-z0-9-]+", "-", base).strip("-"),
+        url=f"{parsed.scheme}://{host}" + (f":{parsed.port}" if parsed.port else ""),
+        authorized=True,
+        owner=f"{owner or 'user'} (confirmed {datetime.now(UTC):%Y-%m-%d %H:%M} UTC)",
+        scope=[base],   # covers base domain and its subdomains (www.)
+        allow_active_scan=allow_active_scan,
+    )
+    local = get_settings().targets_local_file
+    data = (yaml.safe_load(local.read_text(encoding="utf-8")) if local.exists() else None) or {"targets": []}
+    data["targets"] = [t for t in data["targets"] if t.get("name") != target.name] + [target.model_dump()]
+    local.write_text("# Websites added from the dashboard. Git-ignored: keep real domains private.\n"
+                     + yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    log.info("Target '%s' added by %s (active=%s)", target.name, target.owner, allow_active_scan)
+    return target
 
 
 def check_permission(name: str, targets: dict[str, Target] | None = None, *, verify_remote: bool = True) -> Target:

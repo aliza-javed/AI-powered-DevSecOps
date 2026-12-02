@@ -4,9 +4,9 @@ services:
     env_file: .env
     environment:
       SENTINEL_ZAP_URL: http://zap:8080
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]   # local only: the API can add targets and launch scans
     volumes:
-      - ./config:/app/config:ro
+      - ./config:/app/config         # writable so the dashboard can save targets.local.yaml
       - ./reports:/app/reports
     depends_on: [zap]
 
@@ -15,7 +15,7 @@ services:
     command: streamlit run dashboard/app.py --server.port 8501 --server.address 0.0.0.0
     environment:
       SENTINEL_API_URL: http://api:8000
-    ports: ["8501:8501"]
+    ports: ["127.0.0.1:8501:8501"]
     depends_on: [api]
 
   zap:

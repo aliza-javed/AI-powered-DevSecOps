@@ -12,6 +12,9 @@ venv/
 .ruff_cache/
 *.egg-info/
 
+# Real targets added from the dashboard (keep your domains private)
+config/targets.local.yaml
+
 # Output
 reports/
 *.log

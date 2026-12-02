@@ -36,7 +36,9 @@ class NucleiEngine(BaseEngine):
             cmd = [
                 self.settings.nuclei_bin, "-jsonl", "-silent", "-no-color", "-disable-update-check",
                 "-severity", self.settings.nuclei_severity,
-                "-rate-limit", str(self.settings.nuclei_rate_limit),
+                # Be gentle with live sites: passive targets get a lower request rate.
+                "-rate-limit", str(self.settings.nuclei_rate_limit if ctx.target.allow_active_scan
+                                   else min(self.settings.nuclei_rate_limit, 10)),
                 "-list", str(url_file),
             ]
             if not ctx.target.allow_active_scan:

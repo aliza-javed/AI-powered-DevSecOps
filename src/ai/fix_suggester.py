@@ -39,20 +39,31 @@ def code_context(f: Finding, source_root: Path | None) -> str | None:
 
 
 def suggest_fixes(findings: list[Finding], source_root: Path | None = None, llm: LLM | None = None) -> int:
+    """One AI call per distinct issue: web findings sharing a rule (e.g. the same missing header
+    on 90 URLs) share one fix; code findings each get their own, since the code differs."""
     llm = llm or LLM()
-    min_sev = get_settings().ai_fix_min_severity
-    todo = [f for f in findings if not f.false_positive and f.effective_severity.at_least(min_sev)]
+    settings = get_settings()
+    todo = [f for f in findings
+            if not f.false_positive and f.effective_severity.at_least(settings.ai_fix_min_severity)]
+    groups: dict[str, list[Finding]] = {}
+    for f in sorted(todo, key=lambda x: -x.effective_severity.rank):
+        key = f.id if f.line is not None else f"{f.engine}:{f.rule_id}"
+        groups.setdefault(key, []).append(f)
+
     done = 0
     system = load_prompt("fix_suggester")
-    for f in todo:
+    for members in list(groups.values())[: settings.ai_max_fix_suggestions]:
         if not llm.enabled:
             break
+        f = members[0]
         parts = [finding_block(f)]
         if (code := code_context(f, source_root)) is not None:
             parts.append(f"<code file=\"{f.location}\">\n{redact(code, 6000)}\n</code>")
         result = llm.structured(system, "Suggest a fix:\n\n" + "\n\n".join(parts), FixOut)
         if result:
-            f.fix = FixSuggestion(**result.model_dump())
-            done += 1
-    log.info("AI suggested fixes for %d of %d findings", done, len(todo))
+            fix = FixSuggestion(**result.model_dump())
+            for m in members:
+                m.fix = fix
+            done += len(members)
+    log.info("AI suggested fixes for %d of %d findings (%d distinct issues)", done, len(todo), len(groups))
     return done

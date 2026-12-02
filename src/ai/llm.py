@@ -6,10 +6,13 @@ Every AI step is optional. If credentials are missing or the call fails, callers
 from __future__ import annotations
 
 import json
+import os
 import re
+import time
 from typing import TypeVar
 
 import anthropic
+import httpx
 from pydantic import BaseModel, ValidationError
 
 from config.settings import get_settings
@@ -52,21 +55,97 @@ def batched(items: list, size: int):
         yield items[i:i + size]
 
 
+def resolve_provider(settings) -> str:
+    """'anthropic' or 'gemini'. In 'auto' mode, use whichever key is configured (Claude first)."""
+    if settings.ai_provider != "auto":
+        return settings.ai_provider
+    if settings.anthropic_api_key or os.getenv("ANTHROPIC_API_KEY"):
+        return "anthropic"
+    if settings.gemini_api_key:
+        return "gemini"
+    return "anthropic"
+
+
 class LLM:
     def __init__(self, client: anthropic.Anthropic | None = None) -> None:
         self.settings = get_settings()
         self._client = client
         self.enabled = self.settings.ai_enabled
+        self.provider = "anthropic" if client is not None else resolve_provider(self.settings)
+        self._last_call = 0.0
 
     @property
     def client(self) -> anthropic.Anthropic:
         if self._client is None:
-            self._client = anthropic.Anthropic()   # reads ANTHROPIC_API_KEY / `ant auth login` profile
+            # Key from .env if present; otherwise the SDK resolves env vars / `ant auth login` profile.
+            key = self.settings.anthropic_api_key or None
+            self._client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
         return self._client
 
     def structured(self, system: str, user: str, schema: type[T], max_tokens: int = 16000) -> T | None:
         if not self.enabled:
             return None
+        if self.provider == "gemini":
+            return self._gemini(system, user, schema, max_tokens)
+        return self._anthropic(system, user, schema, max_tokens)
+
+    # ------------------------------------------------------------------ Gemini
+    def _gemini(self, system: str, user: str, schema: type[T], max_tokens: int) -> T | None:
+        """Google Gemini via its REST API (free tier friendly: paced calls, retries, model fallback)."""
+        if not self.settings.gemini_api_key:
+            log.warning("No GEMINI_API_KEY set; AI features disabled for this run")
+            self.enabled = False
+            return None
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseJsonSchema": schema.model_json_schema(),
+                "maxOutputTokens": max_tokens,
+            },
+        }
+        headers = {"x-goog-api-key": self.settings.gemini_api_key}
+        models = [m.strip() for m in self.settings.gemini_models.split(",") if m.strip()]
+        for attempt in range(3):
+            for model in models:
+                wait = self.settings.gemini_min_interval_s - (time.monotonic() - self._last_call)
+                if wait > 0:
+                    time.sleep(wait)   # stay under the free tier's requests-per-minute limit
+                self._last_call = time.monotonic()
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                try:
+                    r = httpx.post(url, json=body, headers=headers, timeout=120)
+                except httpx.HTTPError as exc:
+                    log.warning("Gemini (%s) connection error: %s", model, exc)
+                    continue
+                if r.status_code in (401, 403):
+                    log.warning("Gemini rejected the API key (%s); AI features disabled", r.status_code)
+                    self.enabled = False
+                    return None
+                if r.status_code in (429, 500, 503):
+                    log.info("Gemini %s busy (HTTP %s); trying next model", model, r.status_code)
+                    continue
+                if r.status_code != 200:
+                    log.error("Gemini error %s: %s", r.status_code, r.text[:300])
+                    return None
+                data = r.json()
+                cand = (data.get("candidates") or [{}])[0]
+                if cand.get("finishReason") not in (None, "STOP"):
+                    log.warning("Gemini stopped early (%s); skipping this batch", cand.get("finishReason"))
+                    return None
+                text = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", []))
+                try:
+                    return schema.model_validate_json(text)
+                except (ValidationError, json.JSONDecodeError) as exc:
+                    log.error("Gemini output does not match %s: %s", schema.__name__, exc)
+                    return None
+            time.sleep(10 * (attempt + 1))   # all models busy: back off, then retry
+        log.warning("Gemini unavailable after retries; skipping this batch")
+        return None
+
+    # --------------------------------------------------------------- Anthropic
+    def _anthropic(self, system: str, user: str, schema: type[T], max_tokens: int) -> T | None:
         try:
             resp = self.client.beta.messages.create(
                 model=self.settings.ai_model,

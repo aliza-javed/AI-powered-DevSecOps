@@ -94,6 +94,38 @@ def test_auth_error_disables_ai():
     assert llm.enabled is False and len(msgs.calls) == 1
 
 
+def test_gemini_provider_falls_back_on_busy_model(monkeypatch):
+    from src.ai import llm as llm_mod
+    f = mk()
+    payload = {"analyses": [{"id": f.id, "summary": "s", "risk_explanation": "r",
+                             "adjusted_severity": "low", "severity_reason": "x"}]}
+    calls = []
+
+    def fake_post(url, json, headers, timeout):
+        calls.append(url)
+        if "busy-model" in url:
+            return httpx.Response(503, json={"error": {"message": "high demand"}})
+        return httpx.Response(200, json={"candidates": [{"finishReason": "STOP",
+                              "content": {"parts": [{"text": __import__("json").dumps(payload)}]}}]})
+
+    monkeypatch.setattr(llm_mod.httpx, "post", fake_post)
+    llm = LLM()
+    llm.provider, llm.enabled = "gemini", True
+    llm.settings = llm.settings.model_copy(update={
+        "gemini_api_key": "test", "gemini_models": "busy-model,good-model", "gemini_min_interval_s": 0})
+    assert analyze([f], None, llm) == 1
+    assert f.effective_severity == Severity.LOW
+    assert "busy-model" in calls[0] and "good-model" in calls[1]
+
+
+def test_fixes_shared_across_same_rule():
+    a = mk(location="http://x/1", severity=Severity.MEDIUM)
+    b = mk(location="http://x/2", severity=Severity.MEDIUM)
+    llm, msgs = fake_llm(lambda kw: ("end_turn", {"explanation": "add header", "patch": "x", "language": "nginx"}))
+    assert suggest_fixes([a, b], None, llm) == 2
+    assert len(msgs.calls) == 1 and a.fix == b.fix
+
+
 def test_missing_credentials_disables_ai():
     err = TypeError('"Could not resolve authentication method. Expected one of api_key, auth_token..."')
     llm, msgs = fake_llm(lambda kw: err)

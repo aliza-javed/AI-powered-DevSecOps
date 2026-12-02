@@ -4,7 +4,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -21,11 +21,19 @@ class Settings(BaseSettings):
     env: str = "dev"
     log_level: str = "INFO"
     targets_file: Path = ROOT_DIR / "config" / "targets.yaml"
+    targets_local_file: Path = ROOT_DIR / "config" / "targets.local.yaml"   # dashboard-added sites, git-ignored
     reports_dir: Path = ROOT_DIR / "reports"
 
-    # --- AI (Claude) ---
-    # The Anthropic SDK reads ANTHROPIC_API_KEY itself; we never store the key here.
+    # --- AI ---
+    # Provider: "auto" picks Claude if ANTHROPIC_API_KEY is set, else Gemini if GEMINI_API_KEY is set.
+    # The Anthropic SDK reads ANTHROPIC_API_KEY itself; we never store that key here.
     ai_enabled: bool = True
+    ai_provider: str = Field(default="auto", pattern="^(auto|anthropic|gemini)$")
+    anthropic_api_key: str = Field(default="", validation_alias=AliasChoices("ANTHROPIC_API_KEY"))
+    gemini_api_key: str = Field(default="", validation_alias=AliasChoices("GEMINI_API_KEY", "SENTINEL_GEMINI_API_KEY"))
+    gemini_models: str = "gemini-2.5-flash,gemini-flash-lite-latest"   # tried in order; free tier
+    gemini_min_interval_s: float = 4.0     # free tier allows ~10-15 requests/minute
+    ai_max_fix_suggestions: int = 25       # cap fix calls per scan (one per distinct rule)
     ai_model: str = "claude-opus-5-5"
     ai_effort: str = Field(default="medium", pattern="^(low|medium|high|xhigh|max)$")
     ai_batch_size: int = 15

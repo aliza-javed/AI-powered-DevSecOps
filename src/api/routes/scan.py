@@ -8,7 +8,7 @@ from src.engines import ENGINES
 from src.orchestrator import run_scan
 from src.reporting.report_builder import write_all
 from src.utils.logger import get_logger
-from src.utils.permission_guard import PermissionDenied, check_permission, load_targets
+from src.utils.permission_guard import PermissionDenied, add_target, check_permission, load_targets
 
 router = APIRouter(tags=["scan"])
 log = get_logger("api")
@@ -27,6 +27,24 @@ def list_targets() -> list[dict]:
          "authorized": t.authorized, "allow_active_scan": t.allow_active_scan}
         for t in load_targets().values()
     ]
+
+
+class NewTarget(BaseModel):
+    url: str = Field(description="Website address, e.g. https://example.com")
+    owner: str = Field(default="", description="Who is responsible / gave permission")
+    owner_confirmed: bool = Field(description="I own this site or have written permission to test it")
+    allow_active_scan: bool = Field(default=False, description="Send attack payloads (test/staging only)")
+
+
+@router.post("/targets", status_code=status.HTTP_201_CREATED)
+def create_target(req: NewTarget) -> dict:
+    try:
+        t = add_target(req.url, req.owner, req.owner_confirmed, req.allow_active_scan)
+    except PermissionDenied as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"name": t.name, "url": t.url, "authorized": t.authorized, "allow_active_scan": t.allow_active_scan}
 
 
 async def _execute(job: Job) -> None:
